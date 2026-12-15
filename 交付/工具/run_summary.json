@@ -1,0 +1,77 @@
+{
+  "env": {
+    "python": "3.13.14",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2",
+    "openpyxl": "3.1.5",
+    "platform": "win32"
+  },
+  "records": [
+    {
+      "mode": "main",
+      "source_file": "D:\\WeChat\\xwechat_files\\wxid_jec8293sq6t721_e018\\msg\\file\\2026-10\\Example (4)(1).csv",
+      "leiXin": 1,
+      "ratio": 0.19,
+      "ok": true,
+      "failed_stage": null,
+      "error": null,
+      "n_points": 769,
+      "peak_count": 18,
+      "trough_count": 16,
+      "plc_payload": "E,0;1,1,1,1,1,0,0,0;102062,101076,99908,1076,2049,24370,31115,27725"
+    },
+    {
+      "mode": "main",
+      "source_file": "D:\\WeChat\\xwechat_files\\wxid_jec8293sq6t721_e018\\msg\\file\\2026-10\\Example (3).csv",
+      "leiXin": 1,
+      "ratio": 0.19,
+      "ok": true,
+      "failed_stage": null,
+      "error": null,
+      "n_points": 771,
+      "peak_count": 18,
+      "trough_count": 17,
+      "plc_payload": "E,0;1,1,1,1,1,0,0,0;102220,101142,100064,1077,1996,27796,32073,28833"
+    },
+    {
+      "mode": "main",
+      "source_file": "D:\\WeChat\\xwechat_files\\wxid_jec8293sq6t721_e018\\msg\\file\\2026-10\\Example (4).csv",
+      "leiXin": 1,
+      "ratio": 0.19,
+      "ok": true,
+      "failed_stage": null,
+      "error": null,
+      "n_points": 769,
+      "peak_count": 18,
+      "trough_count": 16,
+      "plc_payload": "E,0;1,1,1,1,1,0,0,0;102062,101076,99908,1076,2049,24370,31115,27725"
+    },
+    {
+      "mode": "main",
+      "source_file": "D:\\lW_JianCe\\DZICS_CSVDATA\\XY_Data_2026_10_29_11_28_13.csv",
+      "leiXin": 1,
+      "ratio": 0.19,
+      "ok": true,
+      "failed_stage": null,
+      "error": null,
+      "n_points": 871,
+      "peak_count": 13,
+      "trough_count": 14,
+      "plc_payload": "E,0;1,1,1,1,1,0,0,0;101849,100967,99914,967,2020,31830,33287,31206"
+    },
+    {
+      "mode": "main",
+      "source_file": "D:\\lW_JianCe\\DZICS_CSVDATA\\XY_Data_2026_10_30_00_53_27.csv",
+      "leiXin": 1,
+      "ratio": 0.19,
+      "ok": true,
+      "failed_stage": null,
+      "error": null,
+      "n_points": 871,
+      "peak_count": 13,
+      "trough_count": 14,
+      "plc_payload": "E,0;1,1,1,1,1,0,0,0;101849,100967,99914,967,2020,31830,33287,31206"
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "source_file": "D:\\WeChat\\xwechat_files\\wxid_jec8293sq6t721_e018\\msg\\file\\2026-10\\Example (3).csv",
+  "dup_note": null,
+  "leiXin": 1,
+  "ratio": 0.19,
+  "params": {
+    "jianju": 1.6,
+    "cutD": 3,
+    "numL": 2,
+    "tanZhen": 100.0,
+    "LeiXin": 1,
+    "ratio": 0.19
+  },
+  "params_note": {
+    "cutD": "契约写 3.0；按 main.py:382 的 int() 强转与现场 PLC 帧实为 int，实际传入 3",
+    "ratio": "契约写 0.0，但 ratio=0.0 使 Algrm_Luowen.py:139 polyfit 空切片崩溃；主基线用 main.py:974 的 0.19",
+    "tanZhen": "main.py:95 tanzhenRead = int(str[1]) / 1000.0；取 100.0（对应帧值 100000）",
+    "numL": "契约 numL=2，对应 main.py:314 `num_trough_3[midTrough + cutLen]` 要取到第 3 个谷"
+  },
+  "ok": true,
+  "failed_stage": null,
+  "error": null,
+  "traceback": null,
+  "n_points": 771,
+  "x_span": 33.63,
+  "dx_mean": 0.043675,
+  "x_min": 6.35,
+  "x_max": 39.98,
+  "y_min": -1.1003,
+  "y_max": 0.244,
+  "result_0_LuoDingGao": 0.032462,
+  "result_1_LuoDiGao": 1.1101,
+  "result_2_LuoGaoCha": 1.077638,
+  "result_3_JiaJiao1": [
+    27.796188,
+    32.073046,
+    59.869234
+  ],
+  "result_4_JiaJiao2": [
+    32.073046,
+    28.832733,
+    60.905779
+  ],
+  "result_5_Jianju": 1.9966,
+  "result_6_LuoZhongGao": 0.571281,
+  "sendLuoDiGao": 102.2202,
+  "sendLuoZhongGao": 101.1426,
+  "sendLuoDingGao": 100.0649,
+  "sendLuoGaoCha": 1.0776,
+  "sendLuoJianju": 1.9966,
+  "sendLuoJiaJiao1": 27.796,
+  "sendLuoJiaJiao2": 32.073,
+  "sendLuoJiaJiao3": 28.833,
+  "OKNG_All": 0,
+  "OKNG_Each": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0
+  ],
+  "peak_idx": [
+    4,
+    40,
+    93,
+    132,
+    167,
+    212,
+    269,
+    315,
+    351,
+    402,
+    450,
+    489,
+    547,
+    584,
+    629,
+    683,
+    722,
+    762
+  ],
+  "trough_idx": [
+    8,
+    59,
+    103,
+    149,
+    195,
+    242,
+    285,
+    333,
+    382,
+    428,
+    472,
+    519,
+    567,
+    611,
+    656,
+    703,
+    745
+  ],
+  "peak_count": 18,
+  "trough_count": 17,
+  "new_peak_idx": [
+    0,
+    54,
+    100
+  ],
+  "new_trough_idx": [
+    27,
+    70,
+    118
+  ],
+  "new_n_points": 119,
+  "new_x_min": 15.71,
+  "new_x_max": 20.85,
+  "transition": [
+    [
+      16.27,
+      16.7,
+      16.97,
+      17.49,
+      18.27,
+      18.67,
+      19.07,
+      19.49,
+      20.26,
+      20.75
+    ],
+    [
+      -0.039923,
+      -0.855429,
+      -0.916982,
+      -0.086984,
+      -0.046844,
+      -0.773289,
+      -0.752471,
+      -0.067178,
+      -0.016035,
+      -0.920891
+    ]
+  ],
+  "cross": [
+    [
+      17.916904,
+      19.913501
+    ],
+    [
+      0.594419,
+      0.623827
+    ],
+    [
+      16.841014,
+      18.853261
+    ],
+    [
+      -1.122864,
+      -1.106113
+    ]
+  ],
+  "plc_payload": "E,0;1,1,1,1,1,0,0,0;102220,101142,100064,1077,1996,27796,32073,28833",
+  "sanwei_payload": "K,2;102.2202,101.1426,100.0649,1.0776,1.9966,27.7960,32.0730,28.8330",
+  "mode": "main",
+  "env": {
+    "python": "3.13.14",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2",
+    "openpyxl": "3.1.5",
+    "platform": "win32"
+  }
+}

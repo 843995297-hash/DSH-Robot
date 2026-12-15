@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>螺纹检测 · 设置与通讯测试</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/config.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>螺纹检测 · 设置与通讯测试</h1>
+  <span class="badge" id="hdr-mode">模式：—</span>
+  <span class="badge" id="hdr-uptime">—</span>
+  <span class="spacer"></span>
+  <a class="back-link" href="/">← 返回首页</a>
+  <button class="small" id="btn-refresh">刷新状态</button>
+</header>
+
+<main>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="设置页分区">
+    <button type="button" class="tab" role="tab" id="tab-btn-settings"
+            data-panel="settings" aria-controls="panel-settings"
+            aria-selected="true">参数设置</button>
+    <button type="button" class="tab" role="tab" id="tab-btn-channel"
+            data-panel="channel" aria-controls="panel-channel"
+            aria-selected="false">参数通道</button>
+    <button type="button" class="tab" role="tab" id="tab-btn-comm"
+            data-panel="comm" aria-controls="panel-comm"
+            aria-selected="false">通讯测试</button>
+    <span class="tabs-hint" id="tabs-hint">切到其它标签不会丢未保存的改动</span>
+  </nav>
+
+  <!-- ======================================================== tab1 参数设置 -->
+  <section class="card tab-panel" id="panel-settings" role="tabpanel"
+           aria-labelledby="tab-btn-settings">
+    <h2>参数设置
+      <span class="hint">改动写入审计文件（谁、何时、旧值→新值、原因）</span>
+    </h2>
+    <div class="body">
+      <div id="set-msg" class="msg" role="status" aria-live="polite"></div>
+
+      <div class="row">
+        <div class="field wide">
+          <label for="set-reason">修改原因（建议填写，会记入审计）</label>
+          <input type="text" id="set-reason"
+                 placeholder="例如：换批次螺纹，调整螺距与牙型补偿">
+        </div>
+        <div class="field">
+          <label for="set-operator">操作人</label>
+          <input type="text" id="set-operator" placeholder="工号/姓名">
+        </div>
+      </div>
+
+      <div id="schema-network">
+        <details class="sec" id="sec-network">
+          <summary>通讯参数（network）</summary>
+          <div id="fields-network"></div>
+          <div class="row sec-actions">
+            <button class="primary" id="btn-save-network" type="button">保存通讯参数</button>
+            <button id="btn-default-network" type="button">填入默认值（需再点保存）</button>
+          </div>
+        </details>
+      </div>
+
+      <div id="schema-algo">
+        <details class="sec" id="sec-algo">
+          <summary>算法参数（algo）— 影响测算口径</summary>
+          <div id="algo-eff"></div>
+          <div id="fields-algo"></div>
+          <div class="row sec-actions">
+            <button class="primary" id="btn-save-algo" type="button">保存算法参数</button>
+            <button id="btn-default-algo" type="button">填入默认值（需再点保存）</button>
+          </div>
+        </details>
+      </div>
+
+      <p class="help-block">
+        公差窗口（<code>win_*</code>）默认为<strong>未下发</strong>：上限或下限留空，该项直接判 NG，
+        不会被当成 0 或无限宽。窗口组默认折叠，需要改时再展开。
+      </p>
+    </div>
+  </section>
+
+  <!-- ======================================================== tab2 参数通道 -->
+  <section class="card tab-panel" id="panel-channel" role="tabpanel"
+           aria-labelledby="tab-btn-channel" hidden>
+    <h2>参数通道
+      <span class="hint">UDP 监听收到的参数帧；上位机 DZDC 另走 C10/C11 TCP</span>
+    </h2>
+    <div class="body">
+      <div id="param-chan" class="kv"></div>
+
+      <h3 class="sub-h">当前生效值</h3>
+      <div id="param-eff" class="kv"></div>
+
+      <h3 class="sub-h">手工下发参数帧</h3>
+      <div class="row">
+        <div class="field wide">
+          <label for="param-frame">参数帧正文（与 UDP 通道同一套解析，1+8 段）</label>
+          <textarea id="param-frame" rows="4" spellcheck="false"
+                    placeholder="帧头;4.0,3,5,0.02,1;77,71,7.001;... 共 1+8 段"></textarea>
+        </div>
+      </div>
+      <div class="row">
+        <button id="btn-param-send" type="button">下发</button>
+        <button id="btn-param-sample" type="button">填入示例</button>
+      </div>
+      <div id="param-msg" class="msg" role="status" aria-live="polite"></div>
+
+      <h3 class="sub-h">8 组公差窗口实时值</h3>
+      <div id="param-wins"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================== tab3 通讯测试 -->
+  <section class="card tab-panel" id="panel-comm" role="tabpanel"
+           aria-labelledby="tab-btn-comm" hidden>
+    <h2>通讯测试
+      <span class="hint">发程序内同格式的帧，把收发原始字节摆出来</span>
+    </h2>
+    <div class="body">
+
+      <!-- ---------------------------------------------------- A 上位机 DZDC -->
+      <details class="sec" id="sec-dzdc" open>
+        <summary>A 上位机 DZDC（C10 查参数 / C11 传结果）</summary>
+        <div id="dzdc-sum" class="kv"></div>
+        <div class="row">
+          <div class="field">
+            <label for="dzdc-prod">产品编号</label>
+            <input type="text" id="dzdc-prod" placeholder="例如 20261103001">
+            <span class="help">C10/C11 都带这个号；≤32 字符，不能含 ; 与 @#$。
+              「查询并应用」会把 C10 回帧里的算法参数与 8 组公差窗口直接换成本次计算口径；
+              查询失败则自动退回本页保存的参数。</span>
+          </div>
+          <div class="field" style="align-self:flex-end">
+            <div class="btn-row">
+              <button id="btn-dzdc-save-prod" type="button">保存编号</button>
+              <button id="btn-dzdc-query" type="button">查询并应用参数</button>
+              <button id="btn-dzdc-upload" type="button">上传结果</button>
+            </div>
+          </div>
+        </div>
+        <div id="dzdc-msg" class="msg" role="status" aria-live="polite"></div>
+        <div id="dzdc-last" class="kv"></div>
+        <div id="dzdc-raw-box"></div>
+      </details>
+
+      <!-- ---------------------------------------------------- B 裸帧收发 -->
+      <details class="sec" id="sec-comm" open>
+        <summary>B 裸帧收发调试（PLC/UDP、上位机/TCP、自定义地址）</summary>
+        <div id="comm-sum" class="kv"></div>
+        <div class="row">
+          <div class="field">
+            <label for="comm-target">目标</label>
+            <select id="comm-target">
+              <option value="plc">PLC（UDP）</option>
+              <option value="dzdc">上位机 DZDC（TCP）</option>
+              <option value="custom">自定义地址</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="comm-transport">传输方式</label>
+            <select id="comm-transport">
+              <option value="udp">UDP</option>
+              <option value="tcp">TCP</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="comm-host">IP 地址（仅自定义地址用）</label>
+            <input type="text" id="comm-host" placeholder="192.168.10.50">
+          </div>
+          <div class="field">
+            <label for="comm-port">端口（0 表示用默认）</label>
+            <input type="number" id="comm-port" min="0" max="65535" step="1" value="0">
+          </div>
+          <div class="field">
+            <label for="comm-wait">等回帧（毫秒）</label>
+            <input type="number" id="comm-wait" min="0" max="10000" step="50" value="800">
+          </div>
+          <div class="field">
+            <label for="comm-reply-via">回帧获取方式</label>
+            <select id="comm-reply-via">
+              <option value="auto">自动</option>
+              <option value="socket">发送口等</option>
+              <option value="listener">监听口等</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field wide">
+            <label for="comm-payload">正文（勾了 v1 帧封装时只填正文，不带帧头）</label>
+            <textarea id="comm-payload" rows="4" spellcheck="false"
+                      placeholder="例如 K,1,20261103001;4.0,3,5,0.02,1"></textarea>
+          </div>
+        </div>
+        <div class="row">
+          <label class="chk" for="comm-wrap">
+            <input type="checkbox" id="comm-wrap" checked> v1 帧封装（自动加帧头与校验）
+          </label>
+          <label class="chk" for="comm-receive">
+            <input type="checkbox" id="comm-receive" checked> 发送后等回帧
+          </label>
+        </div>
+        <div class="row">
+          <div class="btn-row">
+            <button class="primary" id="btn-comm-send" type="button">发送</button>
+            <button id="btn-comm-sample" type="button">填入示例</button>
+            <button id="btn-comm-refresh" type="button">刷新日志</button>
+            <button id="btn-comm-clear" type="button">清空日志</button>
+          </div>
+        </div>
+        <div id="comm-msg" class="msg" role="status" aria-live="polite"></div>
+        <div id="comm-last" class="kv"></div>
+        <h3 class="sub-h">收发日志（最近 200 条，最早的自动淘汰）</h3>
+        <div class="scroll" id="comm-log-box"></div>
+      </details>
+
+      <!-- ---------------------------------------------------- C HTTP CSV -->
+      <details class="sec" id="sec-http" open>
+        <summary>C HTTP 下载 CSV 测试（只验证通不通，不测量、不写缓存）</summary>
+        <div class="row">
+          <div class="field wide">
+            <label for="http-url">下载地址 URL</label>
+            <input type="text" id="http-url" spellcheck="false"
+                   placeholder="http://192.168.10.60:8080/data/latest.csv">
+            <span class="help">默认填当前设置的 http.url；改这里只影响本次测试，不回写设置</span>
+          </div>
+          <div class="field">
+            <label for="http-user">用户名（可空）</label>
+            <input type="text" id="http-user" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="http-password">密码（可空）</label>
+            <input type="password" id="http-password" autocomplete="new-password"
+                   placeholder="已设置时回传掩码即沿用">
+          </div>
+          <div class="field">
+            <label for="http-timeout">超时（秒）</label>
+            <input type="number" id="http-timeout" min="0.5" max="60" step="0.5" value="10">
+          </div>
+          <div class="field">
+            <label for="http-preview">预览行数</label>
+            <input type="number" id="http-preview" min="1" max="50" step="1" value="5">
+          </div>
+        </div>
+        <div class="row">
+          <button class="primary" id="btn-http-test" type="button">测试下载</button>
+        </div>
+        <div id="http-msg" class="msg" role="status" aria-live="polite"></div>
+        <div id="http-result" class="kv"></div>
+        <div id="http-preview-box"></div>
+        <h3 class="sub-h">上次测试结果（服务端保存，刷新页面仍在）</h3>
+        <div id="http-last" class="kv"></div>
+      </details>
+
+    </div>
+  </section>
+
+</main>
+
+<script src="/static/comm-view.js"></script>
+<script src="/static/config.js"></script>
+</body>
+</html>

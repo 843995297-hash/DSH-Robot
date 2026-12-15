@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>螺纹检测 · 测量历史</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>螺纹检测 · 测量历史</h1>
+  <span class="spacer"></span>
+  <a class="back-link" href="/">← 返回首页</a>
+</header>
+
+<main>
+
+  <!-- ============================================================ 测量历史 -->
+  <section class="card" id="card-runs">
+    <h2>测量历史
+      <span class="hint" id="runs-hint">—</span>
+    </h2>
+    <div class="body">
+      <div class="row">
+        <div class="field">
+          <label for="runs-result">判定</label>
+          <select id="runs-result">
+            <option value="all">全部</option>
+            <option value="ok">合格</option>
+            <option value="ng">不合格</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="runs-since">起始日期</label>
+          <input type="date" id="runs-since">
+        </div>
+        <div class="field">
+          <label for="runs-until">结束日期</label>
+          <input type="date" id="runs-until">
+        </div>
+        <div class="field wide">
+          <label for="runs-q">关键字</label>
+          <input type="text" id="runs-q" placeholder="文件名 / 参数关键字">
+        </div>
+        <div class="field">
+          <label for="runs-limit">每页</label>
+          <select id="runs-limit">
+            <option value="20">20</option>
+            <option value="50" selected>50</option>
+            <option value="100">100</option>
+          </select>
+        </div>
+        <div class="field">
+          <button class="primary" id="btn-runs-refresh">查询</button>
+        </div>
+      </div>
+
+      <div id="runs-msg" class="msg" role="status" aria-live="polite"></div>
+
+      <div class="runs-cols">
+        <label class="chk" for="runs-wide">
+          <input type="checkbox" id="runs-wide"> 显示全部列（牙高差 / 螺距 / 牙型角 / 来源）
+        </label>
+      </div>
+
+      <div class="runs-scroll">
+        <table class="runs-table" id="runs-table"></table>
+      </div>
+
+      <div class="runs-pager">
+        <button id="btn-runs-prev" disabled>上一页</button>
+        <span id="runs-page">—</span>
+        <button id="btn-runs-next" disabled>下一页</button>
+      </div>
+
+      <div id="runs-detail" class="hidden"></div>
+    </div>
+  </section>
+
+</main>
+
+<script src="/static/runs.js"></script>
+</body>
+</html>

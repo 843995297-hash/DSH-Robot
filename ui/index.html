@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>螺纹检测操作界面</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>螺纹检测 · 操作界面</h1>
+  <span class="badge" id="hdr-mode">模式：—</span>
+  <span class="badge" id="hdr-plots">图像：—</span>
+  <span class="badge" id="hdr-uptime">—</span>
+  <span class="spacer"></span>
+  <label class="auto-refresh" title="每 10 秒刷新页头与参数概览">
+    <input type="checkbox" id="auto-refresh" checked> 自动刷新
+  </label>
+  <button class="small" id="btn-refresh">刷新状态</button>
+</header>
+
+<main>
+
+  <!-- ============================================================ 取数 -->
+  <section class="card">
+    <h2>① 取数模式
+      <span class="hint" id="src-desc">—</span>
+    </h2>
+    <div class="body">
+      <div class="modes" id="mode-box">
+        <label class="mode-opt" id="mo-local">
+          <input type="radio" name="mode" value="local">
+          <span>
+            <span class="t">本地复测文件</span>
+            <span class="d">从本机 CSV 目录选一份历史轮廓直接复算，不依赖网络。</span>
+          </span>
+        </label>
+        <label class="mode-opt" id="mo-online">
+          <input type="radio" name="mode" value="online">
+          <span>
+            <span class="t">联网通讯下载</span>
+            <span class="d">按当前 HTTP 下载地址取数；取不到会降级本地 CSV 并说明原因。</span>
+          </span>
+        </label>
+      </div>
+
+      <div id="local-pane">
+        <div class="row">
+          <div class="field wide">
+            <label for="fs-dir">当前文件夹（可手工输入绝对路径后回车，或点下方目录逐级进入）</label>
+            <input type="text" id="fs-dir" class="dir-input" placeholder="例如 D:\lW_JianCe\DZICS_CSVDATA">
+          </div>
+          <div class="field" style="align-self:flex-end">
+            <div class="btn-row">
+              <button type="button" id="btn-fs-up">↑ 上级</button>
+              <button type="button" class="primary" id="btn-fs-go">转到</button>
+              <button type="button" id="btn-fs-roots">磁盘</button>
+              <button type="button" id="btn-fs-refresh">刷新</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="fs-pick">
+          <div class="fs-col">
+            <div class="fs-hd">子文件夹 <span class="unit" id="dir-count"></span></div>
+            <div class="scroll fs-list" id="dir-list"></div>
+          </div>
+          <div class="fs-col">
+            <div class="fs-hd">CSV 文件 <span class="unit" id="file-count"></span></div>
+            <div class="scroll fs-list" id="file-list"></div>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:10px">
+          <div class="field wide">
+            <label for="file-filter">文件过滤（只过滤当前文件夹的 CSV：文件名 / 时间）</label>
+            <input type="text" id="file-filter" placeholder="输入关键字过滤，例如 2026_10_30 或 XY_Data">
+          </div>
+          <div class="field wide">
+            <label>已选文件</label>
+            <div class="picked" id="picked-name">— 尚未选择：点上方文件条目即选中 —</div>
+          </div>
+        </div>
+
+        <div id="fs-msg" class="msg"></div>
+
+        <div class="field wide" style="margin-top:2px">
+          <span class="help">提示：列表只显示 <code>.csv</code> 文件；某个文件夹打开后一直是空的，多半是系统拒绝访问，换一个文件夹或检查权限。</span>
+        </div>
+
+        <details class="sec" id="local-path-box">
+          <summary>高级：手工填写文件完整路径（浏览选不中时才展开）</summary>
+          <div class="field wide">
+            <label for="local-path">文件完整路径</label>
+            <input type="text" id="local-path" placeholder="D:\lW_JianCe\DZICS_CSVDATA\XY_Data_....csv">
+            <span class="help">在上方文件列表点一条会自动填这里；只有服务端枚举不到目标文件时才需要手工粘贴。</span>
+          </div>
+        </details>
+      </div>
+
+      <div id="online-pane">
+        <div class="row">
+          <div class="field">
+            <label>上位机 DZDC（TCP C10/C11）</label>
+            <input type="text" id="peer-sensor" readonly>
+          </div>
+          <div class="field">
+            <label>PLC（UDP）</label>
+            <input type="text" id="peer-plc" readonly>
+          </div>
+          <div class="field wide">
+            <label>HTTP 下载地址</label>
+            <input type="text" id="peer-http" readonly>
+          </div>
+          <div class="field">
+            <label>UDP 本机监听</label>
+            <input type="text" id="peer-bind" readonly>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="probe-timeout">探测超时（秒）</label>
+            <input type="number" id="probe-timeout" value="3" min="0.2" max="10" step="0.5">
+          </div>
+          <div class="field">
+            <button id="btn-probe">测试连通性</button>
+          </div>
+          <div class="field wide" style="align-self:center">
+            <span class="help">逐个目标独立判活：任一不可达只标红该项，整体不判红。</span>
+          </div>
+        </div>
+        <div id="probe-msg" class="msg"></div>
+        <div class="scroll" id="probe-box"></div>
+      </div>
+
+      <div id="mode-msg" class="msg"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 参数概览 -->
+  <!-- 参数设置、参数通道、通讯测试（发帧 / 看收发原始帧）、上位机 DZDC 都搬到了
+       独立设置页 /config（ui/config.html）。首页只留只读摘要，避免现场误改。 -->
+  <section class="card">
+    <h2>② 参数概览
+      <span class="hint">修改入口在独立设置页</span>
+    </h2>
+    <div class="body">
+      <div class="row" id="param-entry">
+        <div class="field wide">
+          <span class="help-block">算法参数的修改、参数通道（UDP 参数帧监听 / 手工下发）、
+            通讯测试（发一帧、看收发原始帧）、上位机 DZDC（C10 取参数 / C11 回结果）
+            以及参数变更历史，都在设置页里；本页只显示当前生效值。</span>
+        </div>
+        <div class="field">
+          <a class="primary-link" id="link-config" href="/config">打开设置与通讯测试</a>
+        </div>
+      </div>
+
+      <div id="param-msg" class="msg" role="status" aria-live="polite"></div>
+      <div class="kv" id="param-sum"></div>
+
+      <details class="sec">
+        <summary>参数变更历史（最近 50 条，只读）</summary>
+        <div class="scroll" id="hist-box"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="small" id="btn-hist" type="button">刷新历史</button>
+        </div>
+        <div id="hist-msg" class="msg" role="status" aria-live="polite"></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ============================================================ 测算 -->
+  <section class="card">
+    <h2>③ 开始测算与图像
+      <a class="prod-badge" id="run-prod" href="/config#comm"
+         title="当前产品编号，点击到设置页修改">产品编号 —</a>
+      <span class="hint" id="run-hint">—</span>
+    </h2>
+    <div class="body">
+      <div class="row">
+        <div class="field wide">
+          <label for="run-payload">参数帧 / 触发帧（可留空）</label>
+          <textarea id="run-payload" rows="2" placeholder="留空 = 按设置页参数自动拼&#10;填 K,1;1.6,6,2,0.19,1;75,65,1;... = 下发完整参数（1+8 段）&#10;填 F,+70434,1030, = 只下发 tanZhen"></textarea>
+        </div>
+        <div class="field">
+          <button class="primary" id="btn-measure">开始测算</button>
+        </div>
+      </div>
+      <div id="run-msg" class="msg" role="status" aria-live="polite"></div>
+
+      <div id="result-box" class="hidden" role="region" aria-live="polite" aria-label="测算结果">
+        <div class="kv" id="result-kv"></div>
+        <pre class="payload" id="result-payload"></pre>
+        <div class="hint" id="result-meta" style="font-size:12px;color:#5b6675;margin-top:6px"></div>
+      </div>
+
+      <h3 style="font-size:14px;margin:16px 0 8px">测量图像</h3>
+      <div class="grid" id="plot-grid" aria-live="polite">
+        <div class="empty">还没有测算结果。点「开始测算」后会在这里显示图卡。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 通讯收发 -->
+  <section class="card" id="card-comm">
+    <h2>④ 实时通讯收发
+      <span class="hint" id="comm-hint">最近 20 条 · 每 3 秒自动刷新</span>
+    </h2>
+    <div class="body">
+      <div class="scroll" id="comm-box">
+        <div class="empty">正在读取收发记录…</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 历史（窄条） -->
+  <!-- 完整的测量历史（筛选 / 分页 / 详情）在独立页 /runs；首页只留一行最近一次摘要。 -->
+  <section class="card runs-bar" id="card-runs">
+    <div class="body runs-bar-body">
+      <span class="runs-bar-k">最近一次</span>
+      <span class="runs-bar-text" id="last-run-text">—</span>
+      <span class="spacer"></span>
+      <a class="primary-link" href="/runs">打开测量历史</a>
+    </div>
+  </section>
+
+  <footer class="foot" id="foot">—</footer>
+</main>
+
+<script src="/static/comm-view.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

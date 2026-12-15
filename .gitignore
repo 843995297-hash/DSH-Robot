@@ -1,0 +1,53 @@
+# ---- 依赖 / 虚拟环境 / 缓存 ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.cache/
+.pytest_cache/
+.mypy_cache/
+
+# ---- 构建产物 ----
+build/
+dist/
+_build/
+*.spec
+
+# ---- 运行时本机数据（含凭据/历史记录，不要进仓库）----
+ui_credentials.json
+ui_settings.json
+ui_param_history.jsonl
+ui_measurement.db
+*.db
+*.db-wal
+*.db-shm
+*.log
+.env
+.env.*
+
+# ---- 本机临时 / 探针 / 诊断目录 ----
+.agent-teams/
+.dsh-ops/
+.dsh-vision-router/
+.idea/
+.vscode/
+_acldiag/
+_execheck/
+_plotcheck/
+_baseline_peak.py
+_rb.py
+_srv.log
+tmp/
+
+# ---- 备份文件 ----
+*.bak
+*.bak_*
+
+# ---- 二进制/大体积第三方件 ----
+*.whl
+main.c
+Analyze data_test.jpg
+
+# ---- 系统 ----
+.DS_Store
+Thumbs.db

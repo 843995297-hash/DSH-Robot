@@ -1,0 +1,201 @@
+/* 独立设置页 /config 的新增样式。
+   只写本页独有的东西：通用外观全部来自 style.css，不在这里重复。 */
+
+/* ---------------------------------------------------------------- 顶部导航 */
+a.back-link {
+  font-size: 13px;
+  color: #17427a;
+  text-decoration: none;
+  padding: 5px 10px;
+  border: 1px solid #c6d4e6;
+  border-radius: 6px;
+  background: #fff;
+}
+a.back-link:hover { background: #f2f6fd; border-color: #a8bad4; }
+a.back-link:focus-visible { outline: 2px solid #1f6feb; outline-offset: 1px; }
+
+/* ---------------------------------------------------------------- 标签页 */
+nav.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid #dbe2ec;
+  padding-bottom: 0;
+}
+nav.tabs .tab {
+  border: 1px solid #dbe2ec;
+  border-bottom-color: transparent;
+  border-radius: 6px 6px 0 0;
+  background: #f7f9fc;
+  color: #3a4756;
+  padding: 8px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+nav.tabs .tab:hover { background: #eef3fa; }
+nav.tabs .tab[aria-selected="true"] {
+  background: #fff;
+  color: #17427a;
+  border-color: #dbe2ec;
+  border-bottom-color: #fff;
+  box-shadow: inset 0 2px 0 #1f6feb;
+}
+nav.tabs .tab:focus-visible { outline: 2px solid #1f6feb; outline-offset: 1px; }
+
+.tabs-hint {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: #5b6675;
+}
+
+/* 隐藏面板不用 display:none 覆盖，交给 [hidden] 的浏览器默认行为；
+   这里只兜一层，防止 .card 的 display 把 hidden 顶掉。 */
+.tab-panel[hidden] { display: none !important; }
+
+/* ---------------------------------------------------------------- 小标题 */
+h3.sub-h {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3a4756;
+  margin: 14px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed #e2e8f1;
+}
+
+p.help-block {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #5b6675;
+  background: #f7f9fc;
+  border-left: 3px solid #c6d4e6;
+  padding: 8px 12px;
+  margin: 12px 0 0;
+}
+
+/* ---------------------------------------------------------------- 计算口径条 */
+/* 算法参数段顶部的只读横幅：说明「本次按哪套参数算」。
+   下发值盖过页面值时必须显眼，所以非 page 来源用暖色边与浅黄底，
+   但文字本身也把差异逐项写清楚——不能只靠颜色传达结论。 */
+.eff-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #3a4756;
+  background: #f7f9fc;
+  border: 1px solid #dbe2ec;
+  border-left: 3px solid #8fa6c4;
+  border-radius: 4px;
+  padding: 7px 11px;
+  margin: 0 0 12px;
+}
+.eff-banner.warn {
+  background: #fdf6e6;
+  border-color: #e8d9b4;
+  border-left-color: #d08a00;
+}
+.eff-banner .eff-src { font-weight: 600; color: #17427a; }
+.eff-banner.warn .eff-src { color: #8a5a00; }
+.eff-banner .eff-note { word-break: break-word; }
+
+/* 输入框里的值来自下发值（不是页面配置）时给个浅蓝底，
+   与横幅呼应；title 里写了「点保存才会写进页面配置」。 */
+input.from-eff {
+  background: #eef5ff;
+  border-color: #a8c4e6;
+}
+
+/* style.css 里对 details 的 summary 写了 outline:none。
+   本页不动 style.css，只在自己页面里把键盘焦点环补回来。 */
+details.grp > summary:focus-visible,
+details.sec > summary:focus-visible {
+  outline: 2px solid #1f6feb;
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/* ------------------------------------------------------- 保存按钮吸底常驻
+   算法段自带 8 个公差窗口组、几十个字段，保存按钮原本压在整个段的最后：
+   改完上面几个字段要往下滚三屏才看得见「保存」，现场容易以为改完就生效了。
+   把动作行钉在视口底部——滚到哪都能点，且始终带着「还没保存」的脏标记提示。
+   实底背景 + 上边框 + 一道浅投影，避免压住下面滚过的字段文字看不清。 */
+details.sec > .row.sec-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: 12px -2px 0;
+  padding: 8px 2px;
+  background: #fff;
+  border-top: 1px solid #dbe2ec;
+  box-shadow: 0 -3px 10px rgba(23, 43, 77, .07);
+}
+/* .card 的 overflow:hidden 会把自己变成滚动容器，sticky 就退化成普通定位。
+   用 clip 切断裁剪而不建滚动容器（老浏览器不支持时只是不吸底，不影响可点）。 */
+#panel-settings { overflow: clip; }
+/* 未保存时动作条左侧加一道提示色，滚到页面任意位置都能看出还有改动没落盘 */
+details.sec[data-dirty] > .row.sec-actions { border-top-color: #f0b429; }
+details.sec[data-dirty] > .row.sec-actions::before {
+  content: "有改动未保存";
+  align-self: center;
+  font-size: 12px;
+  color: #a05a00;
+  background: #fff8e6;
+  border: 1px solid #f0d48a;
+  border-radius: 9px;
+  padding: 2px 8px;
+}
+
+/* ---------------------------------------------------------------- 窗口表 */
+table.win-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+table.win-table th,
+table.win-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid #e6ecf4;
+  white-space: nowrap;
+}
+table.win-table td.num,
+table.win-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.win-table tr.miss td { background: #fdf5f4; color: #a01f16; }
+table.win-table .lack { font-weight: 600; }
+
+/* ---------------------------------------------------------------- 预览表 */
+table.preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+table.preview-table th,
+table.preview-table td {
+  text-align: right;
+  padding: 5px 10px;
+  border-bottom: 1px solid #e6ecf4;
+  font-variant-numeric: tabular-nums;
+}
+table.preview-table th { color: #5b6675; font-weight: 600; }
+
+/* ---------------------------------------------------------------- 杂项 */
+.raw-h {
+  font-size: 12px;
+  font-weight: 600;
+  color: #3a4756;
+  margin: 10px 0 4px;
+}
+pre.payload {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.kv .v.break { word-break: break-all; }
+.row > .field { min-width: 0; }
