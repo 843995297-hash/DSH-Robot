@@ -99,14 +99,22 @@ def verify_repo() -> bool:
     return True
 
 
-def unpushed() -> int:
-    proc = git(["rev-list", "--count", "origin/main..HEAD"], check=False)
+def rev_count(spec: str) -> int:
+    proc = git(["rev-list", "--count", spec], check=False)
     if proc.returncode != 0:
         return 0
     try:
         return int(out(proc) or 0)
     except ValueError:
         return 0
+
+
+def unpushed() -> int:
+    return rev_count("origin/main..HEAD")
+
+
+def behind() -> int:
+    return rev_count("HEAD..origin/main")
 
 
 def push() -> bool:
@@ -201,8 +209,12 @@ def run_once(args) -> int:
                 return 6
         else:
             pending = unpushed()
-            if pending:
-                log("检测到 %d 个未推送提交，补推" % pending)
+            lag = behind()
+            if pending or lag:
+                if pending:
+                    log("检测到 %d 个未推送提交，补推" % pending)
+                if lag:
+                    log("本地落后远端 %d 个提交，先同步" % lag)
                 if not push():
                     return 6
         return 0
