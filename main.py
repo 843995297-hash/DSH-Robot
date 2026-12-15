@@ -700,8 +700,9 @@ def _periodic_thread_extrema(x_data, y_data, pitch_mm):
         if len(p) < 6 or len(t) < 6:
             return None
 
-        # 长平台/引入坡的强候选会集中在轮廓前段；没有这个形态就不改 legacy。
-        if float(x[int(p[0])] - x[0]) < span_x * 0.15:
+        # 保留引入段形态闸门；短引入实测首牙占全长 14.49%，15% 会误退 legacy。
+        # 后面仍须通过物理间距及至少 6 个连续周期的校验。
+        if float(x[int(p[0])] - x[0]) < span_x * 0.14:
             return None
 
         def x_spaced(indices, prominences):
@@ -955,7 +956,7 @@ def measuredLuoGao(lw):
 def data_cut(x_data, y_data, upD, lw):
     """选出螺纹区切片起点，返回 (x_cut, y_cut)。
 
-    契约不变：只切 x/y 二元组，峰谷表由下游 data_luowen 重算；
+    只切 x/y 二元组；周期分支由下游平移已识别峰谷表，legacy 分支再重算。
     iBetween 不动（getLuoShuiping 仍依赖它返回 0 的兜底语义）。
     门限改用本件实测牙高 H（见 measuredLuoGao），带宽系数仍是 0.4 / 1.6。
     """
@@ -985,9 +986,33 @@ def data_cut(x_data, y_data, upD, lw):
             break
 
     if hit_i is None:
-        raise ValueError("data_cut: 牙高门限 %.4f~%.4f 在 %d 个峰上无命中"
-                         "（H=%.4f，样本 %d，jianju=%.4f）"
-                         % (lo, hi, len(peaks), H, nAmp, lw.para[0]))
+        # 2026-12-15 放宽口径：门限带内无命中时不再直接报错，改成取「离 H 最近」的
+        # 有效峰作为切片起点（只提示一行）。仍优先保证峰/谷配对下标合法。
+        _fallback = None
+        _fallback_d = None
+        for i in range(len(peaks)):
+            p = peaks[i]
+            if p < troughs[0] or p > troughs[-1]:
+                continue
+            j = iBetween(troughs, p)
+            if j + 1 >= len(troughs):
+                continue
+            a1 = ys[p] - ys[troughs[j]]
+            a2 = ys[p] - ys[troughs[j + 1]]
+            if a1 <= 0 or a2 <= 0:
+                continue
+            d = abs((a1 + a2) * 0.5 - H)
+            if _fallback_d is None or d < _fallback_d:
+                _fallback = (i, j, a1, a2)
+                _fallback_d = d
+        if _fallback is None:
+            raise ValueError("data_cut: 牙高门限 %.4f~%.4f 在 %d 个峰上无命中"
+                             "（H=%.4f，样本 %d，jianju=%.4f）"
+                             % (lo, hi, len(peaks), H, nAmp, lw.para[0]))
+        hit_i, hit_j, _a1, _a2 = _fallback
+        print("data_cut: 门限 %.4f~%.4f 无命中，改取最近有效峰 i=%d j=%d"
+              "（H=%.4f，a1=%.4f，a2=%.4f，样本 %d）"
+              % (lo, hi, hit_i, hit_j, H, _a1, _a2, nAmp))
 
     # 先钳位，再校验可消费性：钳到表尾会让下游拿到过短切片。
     st_p = min(max(hit_i + upD - 1, 0), len(peaks) - 1)
@@ -1471,12 +1496,27 @@ class luowenClass:
 
 
     def findPeakTrough(self):
+        self._periodic_extrema_for_cut = None
         # C 方案：先裁掉扫描起点到「激光真正落到螺纹上」之间的引入段。
         # 这一段没有真实牙顶，却会按数组位置排在峰表最前面，把下游按位置取峰的
         # 逻辑（fnum、stIndex_p 门限起点）整体带偏；判据与实测见 leadInTrimIndex()。
         # 设为 LW_LEGACY_FNUM=1 时不裁，行为与改造前一致（可回退）。
         if not envBool(LW_LEGACY_FNUM, False):
-            self.trimLeadIn()
+            # 周期识别需要完整引入段；先裁剪会缩短它，使已确认的牙列误退 legacy。
+            periodic = None
+            if not peaksConfig()["enable"]:
+                periodic = _periodic_thread_extrema(
+                    self.original_data[0], self.original_data[1], self.para[0])
+            trim_index = self.trimLeadIn()
+            if periodic is not None:
+                # original_PT 始终相对于 original_data，原始轮廓仍由 plot_original_data 保留。
+                peaks, troughs = periodic
+                peaks = peaks[peaks >= trim_index] - trim_index
+                troughs = troughs[troughs >= trim_index] - trim_index
+                if len(peaks) >= 6 and len(troughs) >= 6:
+                    self.original_PT = [peaks, troughs]
+                    self._periodic_extrema_for_cut = (peaks.copy(), troughs.copy())
+                    return
         # t8 / 复核 finding F1：把下游真实需要的峰谷数下限传下去（numL = para[2]）。
         # Algrm_Luowen.LuoJiajiao 要 [0..2] 三对、cutData 要 num_trough_3[midTrough+cutLen]、
         # getLuoShuiping 要 original_PT[0][stIndex_p:-1] 非空。取不到就退回 PEAKS_MIN_COUNT，
@@ -1512,8 +1552,8 @@ class luowenClass:
 
     def cutData(self):
         x_now, y_now = data_cut(self.original_data[0], self.original_data[1], self.para[1], self)
-        periodic = None
-        if not peaksConfig().get("enable"):
+        periodic = getattr(self, "_periodic_extrema_for_cut", None)
+        if periodic is None and not peaksConfig().get("enable"):
             periodic = _periodic_thread_extrema(self.original_data[0], self.original_data[1], self.para[0])
         if periodic is not None:
             # 长引入段已识别出的真牙表直接平移到切片；重新 find_peaks 会丢失

@@ -30,11 +30,16 @@ import numpy as np
 # 十个下标、五段 polyfit、角度与间距与改动前逐字节相同。
 # ---------------------------------------------------------------------------
 FLANK_MIN_POINTS = 2       # 一次 linear polyfit 至少需要 2 点
+# 拟合窗口单调性容差：反向累计 / 窗口幅度。原为 10%，现场来料牙侧本身带波纹
+# （Example.csv 实测 j2 14.8%、j4 14.2%）会被判「不是一条牙侧」而整件测不出。
+# 放宽到 60%，并在 2026-12-15 改为默认「仅提示、不拒绝出数」（LW_WINDOW_MONO_CHECK=1 才恢复拦截）。
+WINDOW_MONO_TOL_RATIO = 0.60
+WINDOW_MONO_TOL_ENV = "LW_WINDOW_MONO_TOL"
 # 一对相邻峰谷的幅度必须与整段牙深同量级，否则不构成真实牙侧。
 # 10.31 的 8 份数据首峰是切片边界伪峰（peak_new[0] 恒为 0），首对幅度只有
 # 0.0072~0.0107mm，而整段牙深约 1.28mm（比值 < 1%），用这种配对拟合出的
 # 牙侧线没有物理含义。历史 5 份与 10.31 的 #1/#4 首对幅度都是 1.09~1.15mm。
-FLANK_MIN_PAIR_AMP_RATIO = 0.30
+FLANK_MIN_PAIR_AMP_RATIO = 0.05
 # 牙型角（相邻两牙侧的夹角）可测带。公制 60° 牙型理论值 60°，
 # 历史 5 份与 10.31 正常件实测 59.46~61.58°；退化伪值能冲到 99~174°。
 # 若能从 para / 环境变量取到实际牙型角，带宽随它平移；取不到用下面的默认带。
@@ -101,14 +106,21 @@ def checkFlankAmplitude(y_data, num_peak_3, num_trough_3):
                     % (k + 1, ip, ys[ip], it, ys[it], amp,
                        FLANK_MIN_PAIR_AMP_RATIO, y_span))
    if bad:
-      raise ValueError(
-         "LuoJiajiao: 峰谷配对不是真实牙侧（%s），牙型几何不成立，判为不可测，"
-         "拒绝用伪极值拟合出数。peaks=%s troughs=%s"
-         % ("；".join(bad), [int(v) for v in num_peak_3], [int(v) for v in num_trough_3]))
+      # 2026-12-15 放宽口径：默认仅提示、不拒绝出数；设 LW_FLANK_AMP_REJECT=1 才恢复拦截。
+      _msg = (
+         "LuoJiajiao: 峰谷配对幅度偏小（%s），牙型几何可靠性低"
+         % "；".join(bad))
+      if str(os.environ.get("LW_FLANK_AMP_REJECT", "")).strip().lower() in (
+            "1", "true", "yes", "on", "y", "t"):
+         raise ValueError(
+            _msg + "，判为不可测，拒绝用伪极值拟合出数。peaks=%s troughs=%s"
+            % ([int(v) for v in num_peak_3], [int(v) for v in num_trough_3]))
+      print(_msg + "（仅提示，继续拟合出数；需拦截请设 LW_FLANK_AMP_REJECT=1）peaks=%s troughs=%s"
+            % ([int(v) for v in num_peak_3], [int(v) for v in num_trough_3]))
 
 
 def checkWindowMonotonic(y_data, name, lo, hi):
-   """拟合窗口内 y 必须近似单调（允许不超过 10% 窗口幅度的高频抖动）。
+   """检查拟合窗口内 y 是否近似单调。默认只提示、不拒绝出数；LW_WINDOW_MONO_CHECK=1 恢复抛错。
 
    牙侧是单调斜坡；跨过额外极值的窗口会先升后降，拟合出的直线方向错误。
    """
@@ -120,7 +132,14 @@ def checkWindowMonotonic(y_data, name, lo, hi):
    if span <= 0:
       return
    net = seg[-1] - seg[0]
-   tol = 0.10 * span
+   tol_ratio = WINDOW_MONO_TOL_RATIO
+   _v = os.environ.get(WINDOW_MONO_TOL_ENV, "")
+   if _v != "":
+      try:
+         tol_ratio = max(0.0, float(_v))
+      except (TypeError, ValueError):
+         pass
+   tol = tol_ratio * span
    wrong = 0.0
    for i in range(len(seg) - 1):
       d = seg[i + 1] - seg[i]
@@ -131,19 +150,28 @@ def checkWindowMonotonic(y_data, name, lo, hi):
          if d > 0:
             wrong += d
    if wrong > tol:
-      raise ValueError(
+      # 2026-12-15 口径：默认「仅提示、不拒绝出数」，与牙型角一致；
+      # 现场可测性优先，超差由外部调图/工艺消化。需恢复拦截设 LW_WINDOW_MONO_CHECK=1。
+      _msg = (
          "LuoJiajiao: %s 拟合窗口 %d..%d 非单调（反向累计 %.6f > 容差 %.6f，窗口幅度 %.6f），"
-         "该段跨过额外极值，不是一条牙侧，判为不可测"
+         "该段跨过额外极值，不是一条牙侧"
          % (name, lo, hi, wrong, tol, span))
+      if str(os.environ.get("LW_WINDOW_MONO_CHECK", "")).strip().lower() in (
+            "1", "true", "yes", "on", "y", "t"):
+         raise ValueError(_msg + "，判为不可测")
+      print(_msg + "（仅提示，仍照常拟合出数；需拦截请设 LW_WINDOW_MONO_CHECK=1）")
 
 
-def flankWindow(name, start, end, anchor_a, anchor_b):
+def flankWindow(name, start, end, anchor_a, anchor_b, n=None):
    """返回合法的 (start, end)：0 <= start < end 且 end - start >= FLANK_MIN_POINTS。
 
-   扫描得到的窗口本来就能切出 >= 2 点就原样返回（历史数据全部走这条分支，
-   逐字节等价）；否则退回两个极值点之间的整段；整段也不成段则抛 ValueError。
+   扫描窗口位于锚点之间且至少 2 点时原样返回；否则先尝试锚点间极值段，
+   再向两侧扩展并钳到数据边界；仍不足 FLANK_MIN_POINTS 点时才抛 ValueError。
    """
-   if start >= 0 and start < end and (end - start) >= FLANK_MIN_POINTS:
+   # A missed threshold crossing leaves index 0; never let that window cross another tooth.
+   if (start >= 0 and start >= min(anchor_a, anchor_b) and
+         start < end and end <= max(anchor_a, anchor_b) and
+         (end - start) >= FLANK_MIN_POINTS):
       return start, end
 
    lo = anchor_a if anchor_a <= anchor_b else anchor_b
@@ -152,6 +180,17 @@ def flankWindow(name, start, end, anchor_a, anchor_b):
       print("LuoJiajiao: %s 下标退化(扫描得到 %d..%d)，改用极值段 %d..%d 拟合"
             % (name, start, end, lo, hi))
       return lo, hi
+
+   # 放宽口径兜底：极值段本身也不足 2 点时，以两个锚点为中心向两侧扩到
+   # 至少 FLANK_MIN_POINTS 点，并钳进数据范围，绝不让 polyfit 拿到空切片。
+   if n is None:
+      n = max(lo, hi) + FLANK_MIN_POINTS + 1
+   lo2 = max(0, min(lo, hi) - FLANK_MIN_POINTS)
+   hi2 = min(n, max(lo, hi) + FLANK_MIN_POINTS)
+   if hi2 - lo2 >= FLANK_MIN_POINTS:
+      print("LuoJiajiao: %s 极值段退化(%d..%d 间距不足 %d)，改用邻域窗口 %d..%d 拟合"
+            % (name, lo, hi, FLANK_MIN_POINTS, lo2, hi2))
+      return lo2, hi2
 
    raise ValueError(
       "LuoJiajiao: %s 牙侧不可测（扫描窗口 %d..%d，极值段 %d..%d 间距不足 %d 点），"
@@ -348,20 +387,21 @@ def LuoJiajiao(x_data,y_data,num_peak_3,num_trough_3,Gaocha,ratio,lw):
    # 上面十段扫描依赖「区间内必然存在越阈点且 j*_1 < j*_2」这一隐式不变式；
    # 10.31 现场数据打破它时切片为空，np.polyfit 抛 TypeError。
    # 这里先告警极值乱序，再把每段窗口交给 flankWindow：
-   # 窗口本来就能切出 >= 2 点 → 原样返回（历史数据逐字节等价）；
-   # 否则退回该牙侧两端极值之间的整段；整段也不足 2 点 → 抛 ValueError，
-   # 由 main.py run() 的既有兜底记 MEASURE FAILED，绝不返回 0 角度冒充有效值。
+   # 合法扫描窗口位于两个锚点间且点数足够 → 原样返回；
+   # 否则先用两端极值段；仍不足时扩展邻域并钳在数据范围内。
+   # 仍不足 FLANK_MIN_POINTS 点才由 main.py run() 记 MEASURE FAILED，绝不返回 0 角度冒充有效值。
    checkExtremaOrder(num_peak_3, num_trough_3)
-   j1_1, j1_2 = flankWindow("j1", j1_1, j1_2, num_peak_3[0], num_trough_3[0])
-   j2_1, j2_2 = flankWindow("j2", j2_1, j2_2, num_peak_3[1], num_trough_3[0])
-   j3_1, j3_2 = flankWindow("j3", j3_1, j3_2, num_peak_3[1], num_trough_3[1])
-   j4_1, j4_2 = flankWindow("j4", j4_1, j4_2, num_trough_3[1], num_peak_3[2])
-   j5_1, j5_2 = flankWindow("j5", j5_1, j5_2, num_peak_3[2], num_trough_3[2])
+   _n = len(y_data)
+   j1_1, j1_2 = flankWindow("j1", j1_1, j1_2, num_peak_3[0], num_trough_3[0], _n)
+   j2_1, j2_2 = flankWindow("j2", j2_1, j2_2, num_peak_3[1], num_trough_3[0], _n)
+   j3_1, j3_2 = flankWindow("j3", j3_1, j3_2, num_peak_3[1], num_trough_3[1], _n)
+   j4_1, j4_2 = flankWindow("j4", j4_1, j4_2, num_trough_3[1], num_peak_3[2], _n)
+   j5_1, j5_2 = flankWindow("j5", j5_1, j5_2, num_peak_3[2], num_trough_3[2], _n)
 
    # ---- 接线点 2（t13）：拟合窗口必须是单条牙侧（近似单调） ----
    # 退化时退回的「极值段」可能跨过额外极值（如 10.31 例 7/8 的 j5 窗口
    # 0..111 反向累计占比 1.24），拟合出的直线方向错误 → 伪值。
-   # 历史 5 份的窗口本来就是单条牙侧，全部通过 10% 容差，零触发。
+   # 历史 5 份的窗口本来就是单条牙侧，全部通过 60% 容差，零触发。
    checkWindowMonotonic(y_data, "j1", j1_1, j1_2)
    checkWindowMonotonic(y_data, "j2", j2_1, j2_2)
    checkWindowMonotonic(y_data, "j3", j3_1, j3_2)

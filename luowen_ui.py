@@ -1491,7 +1491,7 @@ class App(object):
             self.log("历史清理失败（不影响测量）：%s: %s"
                      % (e.__class__.__name__, e))
 
-    def _save_history(self, run_id, result, mode, info, elapsed_ms, payload):
+    def _save_history(self, run_id, result, mode, info, elapsed_ms, payload, product_model=None):
         """把一次测算写进历史库。**失败只记日志，绝不影响测量结果**。"""
         try:
             st = self.history_store()
@@ -1499,6 +1499,8 @@ class App(object):
                 return None
             self._maybe_purge(st)
             values = dict(getattr(result, "values", None) or {})
+            values["product_model"] = str(
+                product_model if product_model is not None else "").strip()
             values["elapsed_ms"] = elapsed_ms
             values["run_id"] = run_id
             values["mode"] = mode
@@ -2264,7 +2266,8 @@ class App(object):
                 warnings.append(upload.get("err") or "上位机回结果失败")
         # ⑥ 留档：写一条测量历史（失败只记日志，绝不影响本次结果）
         hist_id = self._save_history(run_id, result, hub_mode, info,
-                                     elapsed_ms, result.payload)
+                                     elapsed_ms, result.payload,
+                                     product_model=arch_no)
 
         detail = res.get("detail") or ""
         err = None
@@ -3302,11 +3305,16 @@ def _self_test():
         ok_all = check("历史库可用", st is not None,
                        "%r" % (happ.history_db_info(),)) and ok_all
         for i in range(3):
-            st.record("OK" if i != 1 else "NG",
-                      {"elapsed_ms": 100 + i, "source": "local",
-                       "path": "C:\\demo\\Example%d.csv" % i,
-                       "payload": "F;demo%d" % i},
-                      station="ui", run_id="RID%d" % i)
+            history_result = type("_HistoryResult", (), {
+                "values": {},
+                "ok": i != 1,
+            })()
+            happ._save_history(
+                "RID%d" % i, history_result, "local",
+                {"source": "local",
+                 "path": "C:\\demo\\Example%d.csv" % i},
+                100 + i, "F;demo%d" % i,
+                product_model="MODEL-%d" % i)
         q = happ.runs_query({})
         print("  total=%r pages=%r stats=%r id0=%r"
               % (q.get("total"), q.get("pages"), q.get("stats"),
@@ -3315,6 +3323,9 @@ def _self_test():
         ok_all = check("倒序（最新在前）",
                        (q.get("items") or [{}])[0].get("run_id") == "RID2") and ok_all
         it0 = (q.get("items") or [{}])[0]
+        ok_all = check("保存产品型号到 values",
+                       (it0.get("values") or {}).get("product_model")
+                       == "MODEL-2") and ok_all
         ok_all = check("字段齐全",
                        all(k in it0 for k in ("id", "ts_local", "result", "ok",
                                               "run_id", "source", "path",
@@ -3332,8 +3343,12 @@ def _self_test():
             r = happ.runs_query(bad)
             ok_all = check("坏入参 %r 不抛" % (sorted(bad),),
                            isinstance(r.get("total"), int)) and ok_all
+        detail_item = happ.run_detail(int(it0["id"]))["item"]
         ok_all = check("detail 命中",
-                       happ.run_detail(int(it0["id"]))["item"]["run_id"] == "RID2") and ok_all
+                       detail_item["run_id"] == "RID2") and ok_all
+        ok_all = check("detail 产品型号",
+                       (detail_item.get("values") or {}).get("product_model")
+                       == "MODEL-2") and ok_all
         try:
             happ.run_detail(999999)
             bad404 = False

@@ -78,12 +78,12 @@
   /* 与首页共用同一个键：在首页勾过「显示全部列」，到这里还是那个偏好 */
   var RUNS_WIDE_KEY = 'luowen.runsWide';
 
-  /* 列表列定义。默认只留「时间/判定/小径/中径/大径」——12 列在 1100 宽的
-     工控屏上必须先横滚才看得到判定，判定恰恰是最该一眼看到的东西。
-     其余数值（牙高差/螺距/三个牙型角/来源）点「查看」在详情里是全的，
+  /* 列表列定义。窄表默认显示时间、产品型号、判定和三项直径；其余测量项
+     （牙高差/螺距/三个牙型角/来源）点「查看」在详情里是全的，
      需要横向比对时勾「显示全部列」再展开。 */
   var RUNS_COLS = [
     { key: 'ts', label: '时间', cls: 'mono', always: true },
+    { key: 'product_model', label: '产品型号', cls: 'mono', always: true },
     { key: 'result', label: '判定', always: true },
     { key: 'luo_di_gao', label: '小径', num: 4, always: true },
     { key: 'luo_zhong_gao_reported', label: '中径', num: 4, always: true },
@@ -244,7 +244,7 @@
     if (box) { box.checked = !!on; }
   }
 
-  /* 当前要显示的列：窄表只留 always，宽表给全 11 列 */
+  /* 当前要显示的列：窄表只留 always，宽表给全 12 列 */
   function runsVisibleCols() {
     var wide = runsWideOn();
     var cols = [];
@@ -319,6 +319,12 @@
     if (col.key === 'result') { return runsResultCell(it); }
     if (col.key === 'ts') {
       return el('td', 'mono', (it && (it.ts_local || it.ts_utc)) || '—');
+    }
+    if (col.key === 'product_model') {
+      var model = v && v.product_model;
+      return el('td', 'mono',
+                model === null || model === undefined || model === ''
+                  ? '—' : String(model));
     }
     if (col.key === 'source') {
       return el('td', null, (it && it.source) || '—');

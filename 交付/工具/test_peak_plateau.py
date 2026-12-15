@@ -41,6 +41,11 @@ def read_current_csv(path):
 
 
 class PeakPlateauRegression(unittest.TestCase):
+    def _example51_data(self):
+        path = os.environ.get("LW_EXAMPLE51_CSV")
+        if not path or not os.path.isfile(path):
+            self.skipTest("Set LW_EXAMPLE51_CSV to a local Example (51).csv file")
+        return read_current_csv(path)
     def test_periodic_detector_rejects_invalid_coordinates_and_pitch(self):
         x, y = read_current_csv(CURRENT_CSV)
         detect = _MAIN["_periodic_thread_extrema"]
@@ -223,6 +228,41 @@ class PeakPlateauRegression(unittest.TestCase):
             "E,0;1,1,1,1,1,0,0,0;102405,101212,99979,1212,1008,15159,17494,15973",
         )
 
+
+    def test_example51_ignores_short_entry_peak_before_thread_train(self):
+        x, y = self._example51_data()
+        lw = _MAIN["luowenClass"]([0.7, 2, 2, 0.19, 1, 100.0])
+        lw.original_data = [x, y]
+        lw.findPeakTrough()
+        peak_x = [round(lw.original_data[0][int(i)], 2) for i in lw.original_PT[0]]
+        trough_x = [round(lw.original_data[0][int(i)], 2) for i in lw.original_PT[1]]
+        self.assertEqual(peak_x, [1.79, 2.64, 3.72, 4.63, 5.75, 6.79, 7.69, 8.71, 9.63, 10.75, 11.53])
+        self.assertEqual(trough_x, [2.07, 3.17, 4.13, 5.28, 6.10, 7.20, 8.27, 9.14, 10.19, 11.14])
+
+    def test_example51_cut_data_reuses_periodic_extrema_after_trim(self):
+        x, y = self._example51_data()
+        lw = _MAIN["luowenClass"]([0.7, 2, 2, 0.19, 1, 100.0])
+        lw.original_data = [x, y]
+        lw.findPeakTrough()
+        lw.cutData()
+        peak_x = [round(lw.new_data[0][int(i)], 2) for i in lw.new_PT[0]]
+        trough_x = [round(lw.new_data[0][int(i)], 2) for i in lw.new_PT[1]]
+        self.assertEqual(peak_x, [3.72, 4.63, 5.75])
+        self.assertEqual(trough_x, [4.13, 5.28, 6.10])
+
+    def test_example51_flank_window_stays_between_its_extrema(self):
+        x, y = self._example51_data()
+        lw = _MAIN["luowenClass"]([0.7, 2, 2, 0.19, 1, 100.0])
+        lw.original_data = [x, y]
+        lw.findPeakTrough()
+        lw.cutData()
+        lw.getLuoGao()
+        lw.getLuoJiajiao()
+        left = lw.new_data[0][lw.new_PT[1][0]]
+        right = lw.new_data[0][lw.new_PT[0][1]]
+        j2_x = lw.transition[0][2:4]
+        self.assertGreaterEqual(min(j2_x), min(left, right))
+        self.assertLessEqual(max(j2_x), max(left, right))
 
 if __name__ == "__main__":
     unittest.main()
