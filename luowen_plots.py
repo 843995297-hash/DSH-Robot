@@ -391,7 +391,11 @@ def _join(notes):
 
 # ------------------------------------------------------------------ 单图构建
 def _fig_raw(lw, max_points):
-    xs, ys = _as_xy(_attr(lw, "original_data"), "original_data（原始轮廓）")
+    raw = _attr(lw, "plot_original_data")
+    if raw is None:
+        raw = _attr(lw, "original_data")
+    xs, ys = _as_xy(raw, "original_data（原始轮廓）")
+    marker_xs, marker_ys = _as_xy(_attr(lw, "original_data"), "original_data（峰谷索引）")
     dx, dy, dnote = _decimate(xs, ys, max_points)
     fig = _new_fig(9.0, 4.6)
     ax = fig.add_subplot(111)
@@ -400,10 +404,10 @@ def _fig_raw(lw, max_points):
 
     warns = []
     pt = _attr(lw, "original_PT")
-    (px, py), w = _mark_points(xs, ys, pt, 0, "original_PT[0](峰)")
+    (px, py), w = _mark_points(marker_xs, marker_ys, pt, 0, "original_PT[0](峰)")
     if w:
         warns.append(w)
-    (tx, ty), w = _mark_points(xs, ys, pt, 1, "original_PT[1](谷)")
+    (tx, ty), w = _mark_points(marker_xs, marker_ys, pt, 1, "original_PT[1](谷)")
     if w:
         warns.append(w)
     if px or tx:

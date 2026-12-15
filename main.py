@@ -1499,6 +1499,8 @@ class luowenClass:
         hrLine1 用的 startMM=3 与各 x 读数的含义都不变。
         """
         x_data, y_data = self.original_data
+        if getattr(self, "plot_original_data", None) is None:
+            self.plot_original_data = self.original_data
         k = leadInTrimIndex(y_data)
         if k <= 0:
             return 0
