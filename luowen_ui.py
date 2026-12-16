@@ -35,6 +35,7 @@ import argparse
 import calendar
 import collections
 import contextlib
+import ctypes
 import json
 import math
 import os
@@ -52,6 +53,75 @@ import urllib.parse
 # matplotlib 必须在任何导入之前钉死成 Agg：现场这台机器没有 GUI 会话，
 # 默认 TkAgg 会让 main.py 里的 myPlot 弹窗/报错。
 os.environ.setdefault("MPLBACKEND", "Agg")
+
+_SINGLE_INSTANCE_HANDLE = None
+
+
+def _acquire_single_instance():
+    """Hold one named Windows mutex for all service launch paths."""
+    global _SINGLE_INSTANCE_HANDLE
+    if os.name != "nt":
+        return True
+
+    try:
+        from ctypes import wintypes
+
+        class _SecurityAttributes(ctypes.Structure):
+            _fields_ = [
+                ("nLength", wintypes.DWORD),
+                ("lpSecurityDescriptor", wintypes.LPVOID),
+                ("bInheritHandle", wintypes.BOOL),
+            ]
+
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        security_descriptor = wintypes.LPVOID()
+        convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+        convert.argtypes = [wintypes.LPCWSTR, wintypes.DWORD,
+                            ctypes.POINTER(wintypes.LPVOID),
+                            ctypes.POINTER(wintypes.DWORD)]
+        convert.restype = wintypes.BOOL
+        security = None
+        if convert("D:(A;;GA;;;SY)(A;;GA;;;AU)", 1,
+                   ctypes.byref(security_descriptor), None):
+            security = _SecurityAttributes(
+                ctypes.sizeof(_SecurityAttributes), security_descriptor, False)
+
+        create_mutex = kernel32.CreateMutexW
+        create_mutex.argtypes = [ctypes.POINTER(_SecurityAttributes),
+                                 wintypes.BOOL, wintypes.LPCWSTR]
+        create_mutex.restype = wintypes.HANDLE
+        mutex_name = os.environ.get("LW_APP_MUTEX_NAME") or "Global\\LuoWenMeasurementApp"
+        handle = create_mutex(ctypes.byref(security) if security else None,
+                              False, mutex_name)
+        error_code = ctypes.get_last_error()
+        if security_descriptor:
+            kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+            kernel32.LocalFree.restype = ctypes.c_void_p
+            kernel32.LocalFree(security_descriptor)
+        if not handle:
+            raise ctypes.WinError(error_code)
+        if error_code == 183:  # ERROR_ALREADY_EXISTS
+            kernel32.CloseHandle(handle)
+            return False
+        _SINGLE_INSTANCE_HANDLE = handle
+        return True
+    except Exception as exc:
+        print("无法建立单实例锁，停止启动：%s" % exc, file=sys.stderr)
+        return False
+
+
+def _release_single_instance():
+    global _SINGLE_INSTANCE_HANDLE
+    if _SINGLE_INSTANCE_HANDLE is None or os.name != "nt":
+        return
+    try:
+        ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(
+            _SINGLE_INSTANCE_HANDLE)
+    except Exception:
+        pass
+    _SINGLE_INSTANCE_HANDLE = None
+
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -1299,7 +1369,11 @@ class App(object):
             # no_upload=True：回 C11 由本函数负责（要拿 run_id 之后才挑图），
             # 不能让 measure() 再回一遍——否则上位机每触发一次就收两帧 C11。
             res = self.measure({"payload": "", "trigger_tan_zhen": tan_zhen,
-                                "trigger_id": req_id, "no_upload": True})
+                                "trigger_id": req_id, "no_upload": True,
+                                "params_prepared": True,
+                                "params_source": body.get("params_source") or "page",
+                                "prod_no": prod_no,
+                                "prod_no_source": prod_src})
             # ② 回结果给上位机（C11）。失败只告警，不改判定。
             up = self.dzdc_upload(res.get("values") or {},
                                   self._pick_result_image(res.get("run_id")),
@@ -2110,6 +2184,58 @@ class App(object):
         info = dict(res.get("info") or {})
         warnings = []
 
+        # ①b 网页/手动测算：按当前产品编号先向上位机查 C10 参数并应用到本次。
+        #     PLC 触发链路已在 _on_udp_trigger 里查过 C10（params_prepared=True），
+        #     这里不重复查，沿用触发链路的编号与来源标记。
+        params_source = "page"
+        prod_no = ""
+        prod_src = ""
+        if body.get("params_prepared"):
+            params_source = str(body.get("params_source") or "page")
+            prod_no = str(body.get("prod_no") or "")
+            prod_src = str(body.get("prod_no_source") or "")
+        else:
+            try:
+                prod_no, prod_src = self.effective_prod_no(
+                    str(body.get("trigger_id") or "").strip() or None)
+            except Exception:
+                prod_no, prod_src = self.comm_prod_no(), "manual"
+            c10_ok = False
+            q = self.dzdc_query(prod_no=prod_no)
+            if q.get("enabled") and q.get("ok") and q.get("parsed") is not None:
+                try:
+                    self._trigger_seq += 1
+                    seq = self._trigger_seq
+                except Exception:
+                    seq = 0
+                try:
+                    okp, _snap, _miss = self.param_hub.accept_parse(
+                        q["parsed"], source="dzdc", seq=seq)
+                except Exception as e:
+                    okp = False
+                    self.log("C10 参数入快照失败（继续测量）：%s" % e)
+                if okp:
+                    c10_ok = True
+                    params_source = "C10"
+                elif not q.get("err"):
+                    q["err"] = "C10 参数入快照失败"
+            if not c10_ok:
+                params_source = "page"
+                if q.get("enabled"):
+                    warnings.append("C10 取参数失败，本次改用界面保存值：%s"
+                                    % (q.get("err") or "未知原因"))
+                    self.log("C10 取参数失败，本次改用界面保存值：%s"
+                             % (q.get("err") or "未知原因"))
+                # 与触发链路同口径：清掉上一次的 C10 快照，保留 PLC 的 UDP 快照
+                try:
+                    snap_now = self.param_hub.snapshot()
+                    if snap_now is not None and snap_now.source == "dzdc":
+                        self.param_hub.clear()
+                        self.log("C10 没取到参数，已清空上一次的 C10 快照，"
+                                 "本次按界面保存值测量")
+                except Exception as e:
+                    self.log("清空 C10 参数快照失败（继续测量）：%s" % e)
+
         # ② 参数帧
         #    显式给了帧（PLC 的 F 帧 / JSON 帧）就完全按帧走，页面参数不插手；
         #    没给帧才用「页面保存参数 ∪ UDP 快照」拼一份（同源，含 8 组窗口）。
@@ -2296,6 +2422,9 @@ class App(object):
             "archive": archive,
             # 上位机回传（C11）的结果：ok/err/enabled/code，界面据此显示提示
             "upload": upload,
+            "params_source": params_source,
+            "prod_no": prod_no,
+            "prod_no_source": prod_src,
             "params_used": warnings_hint,
             "probe_hint": self.probe_targets_hint(),
         }
@@ -3867,6 +3996,10 @@ def _self_test():
             ok_all = check("触发链路用 C10 参数（params_source=C10）",
                            trig.get("params_source") == "C10",
                            "%r" % (trig.get("params_source"),)) and ok_all
+            ok_all = check("触发链路把已查好的参数交给 measure（不重复查 C10）",
+                           (calls["body"] or {}).get("params_prepared") is True
+                           and (calls["body"] or {}).get("prod_no") == "1001",
+                           "%r" % (calls["body"],)) and ok_all
             rows3 = app.comm.recent(80) if app.comm is not None else []
             c11_out = [r for r in rows3 if "C11" in (r.get("note") or "")
                        and r.get("direction") == "out"]
@@ -4151,6 +4284,151 @@ def _self_test():
         ok_all = check("取数失败回 NG 自检异常：%s: %s"
                        % (e.__class__.__name__, e), False) and ok_all
 
+    print("\n== 13) 手动点击开始测算：先按产品编号查 C10 并应用到本次 ==")
+    m_app = None
+    m_srv = None
+    m_db = os.path.join(_HERE, "_selftest_measure_c10.db")
+    try:
+        import tempfile as _tf13
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                os.remove(m_db + suffix)
+            except OSError:
+                pass
+        c10_text = ("##C10;1001;1.6,6,2,0.19,1;批次A;"
+                    "300.5,-300.5,0.25;300.5,-300.5,0.25;"
+                    "300.5,-300.5,0.25;180.0,-180.0,0.05;"
+                    "1.7,-1.7,0.05;29.5,-29.5,0.03;"
+                    "29.5,-29.5,0.03;29.5,-29.5,0.03;@#$")
+        seen_m = {"reqs": []}
+        m_srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        m_srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        m_srv.bind(("127.0.0.1", 0))
+        m_srv.listen(4)
+        m_srv.settimeout(5.0)
+        m_port = int(m_srv.getsockname()[1])
+        def _fake_m():
+            for _i in range(4):
+                try:
+                    conn, _peer = m_srv.accept()
+                except Exception:
+                    return
+                try:
+                    conn.settimeout(3.0)
+                    data = conn.recv(4096).decode("utf-8", "replace")
+                    seen_m["reqs"].append(data)
+                    conn.sendall((c10_text if data.startswith("##C10")
+                                  else "##C11;OK;@#$").encode("utf-8"))
+                except Exception:
+                    pass
+                finally:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+        mt = threading.Thread(target=_fake_m)
+        mt.daemon = True
+        mt.start()
+        fake_m = luowen_dzdc.DzdcClient("127.0.0.1", m_port, timeout=2.0,
+                                        logger=app.log)
+        m_app = App(log=make_log(quiet=True), history_db=m_db)
+        m_app.param_listener = None
+        m_app._plc_prod = {"no": "1030", "at": 0.0, "at_text": "",
+                           "addr": "test"}
+        m_app._ensure_dzdc = lambda cfg=None: fake_m
+        m_app.hub.resolve = lambda mode, local_path: {
+            "ok": True, "x": [0.0, 1.0], "y": [0.0, 1.0],
+            "info": {"source": "selftest", "path": "selftest.csv"}}
+        m_app._render_images = lambda result: ([], {})
+        m_app.archive_measure = lambda *a, **k: {
+            "ok": True, "csv": "", "plot": "", "pic": "",
+            "excel_row": 0, "errors": []}
+        m_app._attach_legacy_image = lambda run_id: None
+        m_app._save_history = lambda *a, **k: None
+        cap = {}
+        class _MR(object):
+            def __init__(self):
+                self.ok = True
+                self.payload = "E,1;1,1,1,1,1,1,1,1;1,2,3,4,5,6,7,8"
+                self.values = {"ok_all": 1}
+        class _StubEngine(object):
+            parse_payload = staticmethod(lambda payload: ({}, ""))
+            datasource = None
+
+            def __call__(self, payload, meta):
+                cap["payload"] = payload
+                return _MR()
+
+        m_app.engine = _StubEngine()
+        r_m = m_app.measure({"mode": "local", "no_upload": True})
+        ok_all = check("手动测算先按当前编号发 C10",
+                       any(x == "##C10;1030;@#$" for x in seen_m["reqs"]),
+                       "%r" % (seen_m["reqs"],)) and ok_all
+        ok_all = check("手动测算结果标 params_source=C10",
+                       r_m.get("params_source") == "C10",
+                       "%r" % (r_m.get("params_source"),)) and ok_all
+        ok_all = check("手动测算记录产品编号 1030",
+                       r_m.get("prod_no") == "1030"
+                       and r_m.get("prod_no_source") == "plc",
+                       "%r/%r" % (r_m.get("prod_no"),
+                                  r_m.get("prod_no_source"))) and ok_all
+        ok_all = check("C10 窗口已进入本次计算参数帧",
+                       "win_luoJianju_upper" in (cap.get("payload") or "")
+                       and "1.7" in (cap.get("payload") or ""),
+                       "%s" % ((cap.get("payload") or "")[:200],)) and ok_all
+        ok_all = check("成功取到 C10 时无 C10 失败告警",
+                       not any("C10 取参数失败" in str(w)
+                               for w in (r_m.get("warnings") or [])),
+                       "%r" % (r_m.get("warnings"),)) and ok_all
+        # 触发链路已查过 C10 时，measure 不再重复查（params_prepared=True）。
+        def _no_query(*a, **k):
+            raise AssertionError("measure 不应重复查询 C10")
+        m_app.dzdc_query = _no_query
+        r_prep = m_app.measure({"mode": "local", "no_upload": True,
+                                "params_prepared": True,
+                                "params_source": "C10",
+                                "prod_no": "1030",
+                                "prod_no_source": "plc"})
+        ok_all = check("触发链路已查 C10 时 measure 不重复查询",
+                       r_prep.get("params_source") == "C10"
+                       and r_prep.get("prod_no") == "1030",
+                       "%r" % (r_prep.get("params_source"),)) and ok_all
+        # 失败路径：C10 查不到 -> 清旧 C10 快照、回退页面参数并告警。
+        parsed_ok = luowen_param.parse_param_text(c10_text)
+        m_app.param_hub.accept_parse(parsed_ok, source="dzdc", seq=7)
+        m_app.dzdc_query = lambda prod_no=None, client=None: {
+            "enabled": True, "ok": False, "err": "模拟断网",
+            "parsed": None, "prod_no": prod_no or "1001"}
+        r_fail = m_app.measure({"mode": "local", "no_upload": True})
+        ok_all = check("C10 失败回退页面参数（params_source=page）",
+                       r_fail.get("params_source") == "page",
+                       "%r" % (r_fail.get("params_source"),)) and ok_all
+        ok_all = check("C10 失败清掉旧 C10 快照",
+                       m_app.param_hub.snapshot() is None) and ok_all
+        ok_all = check("C10 失败给出中文告警",
+                       any("C10 取参数失败" in str(w) and "模拟断网" in str(w)
+                           for w in (r_fail.get("warnings") or [])),
+                       "%r" % (r_fail.get("warnings"),)) and ok_all
+    except Exception as e:
+        ok_all = check("手动测算 C10 自检异常：%s: %s"
+                       % (e.__class__.__name__, e), False) and ok_all
+    finally:
+        try:
+            if m_app is not None:
+                m_app.stop_param_listener()
+        except Exception:
+            pass
+        try:
+            if m_srv is not None:
+                m_srv.close()
+        except Exception:
+            pass
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                os.remove(m_db + suffix)
+            except OSError:
+                pass
+
     print("\n== 结果: %s ==" % ("全部通过" if ok_all else "有失败项"))
     return 0 if ok_all else 1
 
@@ -4180,29 +4458,37 @@ def main(argv=None):
         return _self_test()
 
 
-    log = make_log(args.quiet)
-    app = App(settings_path=args.settings, data_root=args.data_root, log=log,
-              history_db=args.history_db)
-    httpd, port = serve(app, args.host, args.port)
-    show_host = args.host if args.host not in ("0.0.0.0", "::", "") else "127.0.0.1"
-    url = "http://%s:%d/" % (show_host, port)
-    log("螺纹检测操作界面已启动：%s" % url)
-    log("取数模式：%s | %s" % (app.hub.mode_label(), app.hub.describe()))
-    log("按 Ctrl+C 停止服务")
-    log("若浏览器没有自动弹出，请手动在浏览器打开：%s" % url)
-    if not args.no_browser:
-        t = threading.Thread(target=_browse, args=(url,), kwargs={"log": log})
-        t.daemon = True
-        t.start()
+    if not _acquire_single_instance():
+        print("螺纹检测服务已运行，忽略重复启动。")
+        return 0
+
+    httpd = None
     try:
-        httpd.serve_forever(poll_interval=0.3)
-    except KeyboardInterrupt:
-        log("收到 Ctrl+C，正在关闭服务 …")
-    finally:
+        log = make_log(args.quiet)
+        app = App(settings_path=args.settings, data_root=args.data_root, log=log,
+                  history_db=args.history_db)
+        httpd, port = serve(app, args.host, args.port)
+        show_host = args.host if args.host not in ("0.0.0.0", "::", "") else "127.0.0.1"
+        url = "http://%s:%d/" % (show_host, port)
+        log("螺纹检测操作界面已启动：%s" % url)
+        log("取数模式：%s | %s" % (app.hub.mode_label(), app.hub.describe()))
+        log("按 Ctrl+C 停止服务")
+        log("若浏览器没有自动弹出，请手动在浏览器打开：%s" % url)
+        if not args.no_browser:
+            t = threading.Thread(target=_browse, args=(url,), kwargs={"log": log})
+            t.daemon = True
+            t.start()
         try:
-            httpd.server_close()
-        except Exception:
-            pass
+            httpd.serve_forever(poll_interval=0.3)
+        except KeyboardInterrupt:
+            log("收到 Ctrl+C，正在关闭服务 …")
+    finally:
+        if httpd is not None:
+            try:
+                httpd.server_close()
+            except Exception:
+                pass
+        _release_single_instance()
     return 0
 
 
