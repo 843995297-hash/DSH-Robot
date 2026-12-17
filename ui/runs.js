@@ -78,13 +78,14 @@
   /* 与首页共用同一个键：在首页勾过「显示全部列」，到这里还是那个偏好 */
   var RUNS_WIDE_KEY = 'luowen.runsWide';
 
-  /* 列表列定义。窄表默认显示时间、产品型号、判定和三项直径；其余测量项
+  /* 列表列定义。窄表默认显示时间、产品型号、判定、探针读数和三项直径；其余测量项
      （牙高差/螺距/三个牙型角/来源）点「查看」在详情里是全的，
      需要横向比对时勾「显示全部列」再展开。 */
   var RUNS_COLS = [
     { key: 'ts', label: '时间', cls: 'mono', always: true },
     { key: 'product_model', label: '产品型号', cls: 'mono', always: true },
     { key: 'result', label: '判定', always: true },
+    { key: 'tan_zhen', label: '探针读数 (mm)', num: 4, always: true },
     { key: 'luo_di_gao', label: '小径', num: 4, always: true },
     { key: 'luo_zhong_gao_reported', label: '中径', num: 4, always: true },
     { key: 'luo_ding_gao', label: '大径', num: 4, always: true },
@@ -111,7 +112,7 @@
     ['jiajiao2', 'J2 牙型角', '°', 3],
     ['jiajiao3', 'J3 牙型角', '°', 3],
     ['pitch', '螺距参数 pitch', 'mm', 4],
-    ['tan_zhen', 'tanZhen 补偿', '', 4],
+    ['tan_zhen', '探针读数 (tanZhen)', 'mm', 4],
     ['lei_xin', 'LeiXin 类型', '', 1]
   ];
 
@@ -244,7 +245,7 @@
     if (box) { box.checked = !!on; }
   }
 
-  /* 当前要显示的列：窄表只留 always，宽表给全 12 列 */
+  /* 当前要显示的列：窄表只留 always，宽表给全 13 列 */
   function runsVisibleCols() {
     var wide = runsWideOn();
     var cols = [];
@@ -265,13 +266,14 @@
     if (!table) { return; }
     clear(table);
     var cols = runsVisibleCols();
-    /* 窄表不需要 980px 的强制横向滚动：6 列在工控屏上一屏放得下，
+    /* 窄表 7 个数据列加操作列可在工控屏一屏放下，
        留横向滚动条反而要多拖一下才能看到操作列。 */
     table.className = 'runs-table' + (runsWideOn() ? '' : ' narrow');
     var thead = el('thead');
     var hr = el('tr');
     for (var h = 0; h < cols.length; h++) {
-      hr.appendChild(el('th', null, cols[h].label));
+      hr.appendChild(el('th', cols[h].num !== undefined ? 'num' : '',
+                        cols[h].label));
     }
     hr.appendChild(el('th', null, '操作'));
     thead.appendChild(hr);

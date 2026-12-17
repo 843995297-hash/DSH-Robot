@@ -650,7 +650,7 @@ footer.foot {
   background: #fff;
 }
 
-/* 「显示全部列」开关：窄表是默认，勾上才摊成 12 列 */
+/* 「显示全部列」开关：窄表是默认，勾上才摊成 13 列 */
 .runs-cols {
   display: flex;
   flex-wrap: wrap;
@@ -661,10 +661,10 @@ footer.foot {
 .runs-cols label.chk { margin-right: 0; }
 .runs-table {
   width: 100%;
-  min-width: 980px;          /* 12 列压不下就横向滚，不挤成竖排 */
+  min-width: 980px;          /* 13 列压不下就横向滚，不挤成竖排 */
   font-size: 13px;
 }
-/* 窄表：默认 6 列，一屏就够，不要再逼人横向拖 */
+/* 窄表：默认 7 个数据列加操作列，一屏就够 */
 .runs-table.narrow { min-width: 0; }
 .runs-table th,
 .runs-table td { white-space: nowrap; }
